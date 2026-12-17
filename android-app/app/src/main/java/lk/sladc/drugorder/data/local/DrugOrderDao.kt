@@ -32,6 +32,9 @@ interface DrugOrderDao {
     @Update
     suspend fun updateOrder(order: OrderEntity)
 
+    @Query("SELECT * FROM orders ORDER BY id DESC")
+    fun observeOrders(): Flow<List<OrderEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertOrderItems(items: List<OrderItemEntity>)
 

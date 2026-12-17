@@ -2,7 +2,6 @@ package lk.sladc.drugorder.data.local
 
 import android.content.Context
 import android.util.Log
-import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -33,27 +32,28 @@ object DatabaseSeeder {
             }
         }
 
-        val sqliteDb: SupportSQLiteDatabase = db.openHelper.writableDatabase
+        // PRAGMA foreign_keys must be toggled outside an active transaction in SQLite
+        val sqliteDb = db.openHelper.writableDatabase
         sqliteDb.execSQL("PRAGMA foreign_keys = OFF;")
-        sqliteDb.beginTransaction()
         try {
-            var executed = 0
-            for (rawStmt in orderedStatements) {
-                val stmt = rawStmt.replaceFirst(
-                    Regex("^INSERT\\s+(OR\\s+IGNORE\\s+|OR\\s+REPLACE\\s+)?INTO\\s+", RegexOption.IGNORE_CASE),
-                    "INSERT OR REPLACE INTO "
-                )
-                sqliteDb.execSQL(stmt)
-                executed++
+            sqliteDb.beginTransaction()
+            try {
+                for (rawStmt in orderedStatements) {
+                    val stmt = rawStmt.replaceFirst(
+                        Regex("^INSERT\\s+(OR\\s+IGNORE\\s+|OR\\s+REPLACE\\s+)?INTO\\s+", RegexOption.IGNORE_CASE),
+                        "INSERT OR IGNORE INTO "
+                    )
+                    sqliteDb.execSQL(stmt)
+                }
+                sqliteDb.setTransactionSuccessful()
+            } finally {
+                sqliteDb.endTransaction()
             }
-            sqliteDb.setTransactionSuccessful()
-            Log.d(TAG, "Executed $executed SQLite statements.")
         } finally {
-            sqliteDb.endTransaction()
             sqliteDb.execSQL("PRAGMA foreign_keys = ON;")
         }
 
-        // Also parse & insert via Room DAO if any rows were missed
+        // Ensure all parsed categories and drugs are present via Room DAO
         val parsedCategories = parseCategoryEntities(orderedStatements)
         if (parsedCategories.isNotEmpty()) {
             dao.insertCategories(parsedCategories)
@@ -67,7 +67,7 @@ object DatabaseSeeder {
         db.invalidationTracker.refreshVersionsAsync()
 
         val afterCount = dao.getDrugCount()
-        Log.d(TAG, "Final drug count after seed: $afterCount (cats=${parsedCategories.size}, drugs=${parsedDrugs.size})")
+        Log.d(TAG, "Final drug count after seed: $afterCount")
         if (afterCount == 0) {
             error("දත්ත ඇතුළත් කිරීමෙන් පසුවත් drugs වගුවේ දත්ත 0 කි.")
         }

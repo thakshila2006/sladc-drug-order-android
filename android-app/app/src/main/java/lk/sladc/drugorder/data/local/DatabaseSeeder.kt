@@ -24,14 +24,23 @@ object DatabaseSeeder {
             error("sladc_seed_2026.sql තුළ INSERT statements හමු නොවීය.")
         }
 
+        // Insert categories first, then drugs so foreign keys and ordering are clean
+        val orderedStatements = sqlStatements.sortedBy { stmt ->
+            when {
+                stmt.contains("INTO categories", ignoreCase = true) -> 0
+                stmt.contains("INTO drugs", ignoreCase = true) -> 1
+                else -> 2
+            }
+        }
+
         val sqliteDb: SupportSQLiteDatabase = db.openHelper.writableDatabase
         sqliteDb.execSQL("PRAGMA foreign_keys = OFF;")
         sqliteDb.beginTransaction()
         try {
             var executed = 0
-            for (rawStmt in sqlStatements) {
+            for (rawStmt in orderedStatements) {
                 val stmt = rawStmt.replaceFirst(
-                    Regex("^INSERT\\s+INTO\\s+", RegexOption.IGNORE_CASE),
+                    Regex("^INSERT\\s+(OR\\s+IGNORE\\s+|OR\\s+REPLACE\\s+)?INTO\\s+", RegexOption.IGNORE_CASE),
                     "INSERT OR REPLACE INTO "
                 )
                 sqliteDb.execSQL(stmt)
@@ -52,30 +61,29 @@ object DatabaseSeeder {
     private fun loadInsertStatements(context: Context, assetFileName: String): List<String> {
         val statements = mutableListOf<String>()
         val current = StringBuilder()
-        var inInsert = false
 
         context.assets.open(assetFileName).use { input ->
             BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
                 reader.forEachLine { rawLine ->
-                    val trimmed = rawLine.trim()
-                    if (trimmed.isEmpty() || trimmed.startsWith("--")) {
+                    val cleaned = rawLine.replace("\uFEFF", "").trim()
+                    if (cleaned.isEmpty() || cleaned.startsWith("--")) {
                         return@forEachLine
                     }
 
-                    if (!inInsert && trimmed.startsWith("INSERT", ignoreCase = true)) {
-                        inInsert = true
-                    }
-
-                    if (inInsert) {
-                        current.append(trimmed).append(' ')
-                        if (trimmed.endsWith(";")) {
-                            val sql = current.toString().trim().removeSuffix(";").trim()
-                            if (sql.isNotEmpty()) {
+                    // Support single-line and multi-line INSERT statements separated by ';'
+                    for (ch in cleaned) {
+                        if (ch == ';') {
+                            val sql = current.toString().trim()
+                            if (sql.startsWith("INSERT", ignoreCase = true)) {
                                 statements.add(sql)
                             }
                             current.clear()
-                            inInsert = false
+                        } else {
+                            current.append(ch)
                         }
+                    }
+                    if (current.isNotEmpty()) {
+                        current.append(' ')
                     }
                 }
             }

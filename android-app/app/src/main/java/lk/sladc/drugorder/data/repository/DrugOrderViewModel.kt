@@ -35,16 +35,23 @@ data class DrugOrderUiState(
     val statusMessage: String? = null
 )
 
+private data class FilterAndOrderInputs(
+    val selectedCategoryId: Int?,
+    val searchQuery: String,
+    val quantities: Map<Int, Int>,
+    val statusMessage: String?
+)
+
 class DrugOrderViewModel(
     private val context: Context,
     private val db: AppDatabase = AppDatabase.getInstance(context)
 ) : ViewModel() {
 
     private val dao = db.drugOrderDao()
-    private val selectedCategoryId = MutableStateFlow<Int?>(null)
-    private val searchQuery = MutableStateFlow("")
-    private val quantities = MutableStateFlow>(emptyMap())
-    private val statusMessage = MutableStateFlow<String?>(null)
+    private val selectedCategoryFlow = MutableStateFlow<Int?>(null)
+    private val searchQueryFlow = MutableStateFlow("")
+    private val quantitiesFlow = MutableStateFlow>(emptyMap())
+    private val statusMessageFlow = MutableStateFlow<String?>(null)
 
     init {
         viewModelScope.launch {
@@ -52,34 +59,34 @@ class DrugOrderViewModel(
         }
     }
 
-    private val filteredDrugs = combine(selectedCategoryId, searchQuery) { catId, query ->
-        Pair(catId, query)
-    }.let { pairFlow ->
-        // Observe all drugs via category/search filter
-        kotlinx.coroutines.flow.flatMapLatest(pairFlow) { (catId, query) ->
-            dao.observeDrugs(catId, query.trim())
-        }
+    private val inputsFlow = combine(
+        selectedCategoryFlow,
+        searchQueryFlow,
+        quantitiesFlow,
+        statusMessageFlow
+    ) { catId: Int?, query: String, qtyMap: Map<Int, Int>, msg: String? ->
+        FilterAndOrderInputs(
+            selectedCategoryId = catId,
+            searchQuery = query,
+            quantities = qtyMap,
+            statusMessage = msg
+        )
     }
 
     val uiState: StateFlow<DrugOrderUiState> = combine(
         dao.observeCategories(),
-        selectedCategoryId,
-        searchQuery,
-        filteredDrugs,
-        quantities,
-        statusMessage
-    ) { values ->
-        @Suppress("UNCHECKED_CAST")
-        val categories = values[0] as List<CategoryEntity>
-        val catId = values[1] as Int?
-        val query = values[2] as String
-        val drugs = values[3] as List<DrugEntity>
-        @Suppress("UNCHECKED_CAST")
-        val qtyMap = values[4] as Map<Int, Int>
-        val msg = values[5] as String?
+        dao.observeDrugs(categoryId = null, query = ""),
+        inputsFlow
+    ) { categories: List<CategoryEntity>, allDrugs: List<DrugEntity>, inputs: FilterAndOrderInputs ->
+        val trimmedQuery = inputs.searchQuery.trim()
+        val filteredDrugs = allDrugs.filter { drug ->
+            val matchesCategory = inputs.selectedCategoryId == null || drug.categoryId == inputs.selectedCategoryId
+            val matchesQuery = trimmedQuery.isEmpty() || drug.nameSi.contains(trimmedQuery, ignoreCase = true)
+            matchesCategory && matchesQuery
+        }
 
-        val rows = drugs.map { drug ->
-            val qty = qtyMap[drug.id] ?: 0
+        val rows = filteredDrugs.map { drug ->
+            val qty = inputs.quantities[drug.id] ?: 0
             DrugOrderRow(
                 drug = drug,
                 quantity = qty,
@@ -87,17 +94,20 @@ class DrugOrderViewModel(
             )
         }
 
-        val allOrderedQty = qtyMap.values.sum()
-        val totalCost = rows.sumOf { it.lineTotal }
+        val allOrderedQty = inputs.quantities.values.sum()
+        val totalCost = allDrugs.sumOf { drug ->
+            val qty = inputs.quantities[drug.id] ?: 0
+            drug.unitPrice * qty
+        }
 
         DrugOrderUiState(
             categories = categories,
-            selectedCategoryId = catId,
-            searchQuery = query,
+            selectedCategoryId = inputs.selectedCategoryId,
+            searchQuery = inputs.searchQuery,
             rows = rows,
             totalOrderedItems = allOrderedQty,
             grandTotal = totalCost,
-            statusMessage = msg
+            statusMessage = inputs.statusMessage
         )
     }.stateIn(
         scope = viewModelScope,
@@ -106,31 +116,31 @@ class DrugOrderViewModel(
     )
 
     fun selectCategory(categoryId: Int?) {
-        selectedCategoryId.value = categoryId
+        selectedCategoryFlow.value = categoryId
     }
 
     fun updateSearchQuery(query: String) {
-        searchQuery.value = query
+        searchQueryFlow.value = query
     }
 
     fun setQuantity(drugId: Int, qty: Int) {
         val safeQty = qty.coerceAtLeast(0)
-        val updated = quantities.value.toMutableMap()
+        val updated = quantitiesFlow.value.toMutableMap()
         if (safeQty == 0) {
             updated.remove(drugId)
         } else {
             updated[drugId] = safeQty
         }
-        quantities.value = updated
+        quantitiesFlow.value = updated
     }
 
     fun incrementQuantity(drugId: Int) {
-        val current = quantities.value[drugId] ?: 0
+        val current = quantitiesFlow.value[drugId] ?: 0
         setQuantity(drugId, current + 1)
     }
 
     fun decrementQuantity(drugId: Int) {
-        val current = quantities.value[drugId] ?: 0
+        val current = quantitiesFlow.value[drugId] ?: 0
         setQuantity(drugId, (current - 1).coerceAtLeast(0))
     }
 
@@ -138,7 +148,7 @@ class DrugOrderViewModel(
         viewModelScope.launch {
             val currentRows = uiState.value.rows.filter { it.quantity > 0 }
             if (currentRows.isEmpty()) {
-                statusMessage.value = "කරුණාකර අවම වශයෙන් එක් ඖෂධයකට හෝ ප්‍රමාණයක් ඇතුළත් කරන්න."
+                statusMessageFlow.value = "කරුණාකර අවම වශයෙන් එක් ඖෂධයකට හෝ ප්‍රමාණයක් ඇතුළත් කරන්න."
                 return@launch
             }
 
@@ -163,11 +173,11 @@ class DrugOrderViewModel(
             }
 
             dao.saveOrderWithItems(orderEntity, orderItems)
-            statusMessage.value = "ඇණවුම සුරැකුණි ($code) | මුළු වටිනාකම: රු. ${String.format(Locale.US, "%,.2f", uiState.value.grandTotal)}"
+            statusMessageFlow.value = "ඇණවුම සුරැකුණි ($code) | මුළු වටිනාකම: රු. ${String.format(Locale.US, "%,.2f", uiState.value.grandTotal)}"
         }
     }
 
     fun clearStatusMessage() {
-        statusMessage.value = null
+        statusMessageFlow.value = null
     }
 }

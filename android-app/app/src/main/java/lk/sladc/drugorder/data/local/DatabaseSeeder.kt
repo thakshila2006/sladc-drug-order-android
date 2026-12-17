@@ -47,14 +47,123 @@ object DatabaseSeeder {
                 executed++
             }
             sqliteDb.setTransactionSuccessful()
-            val afterCount = dao.getDrugCount()
-            Log.d(TAG, "Executed $executed statements. Drug count after seed: $afterCount")
-            if (afterCount == 0) {
-                error("SQL statements ($executed) ක්‍රියාත්මක වුවද drugs වගුවේ දත්ත 0 කි.")
-            }
+            Log.d(TAG, "Executed $executed SQLite statements.")
         } finally {
             sqliteDb.endTransaction()
             sqliteDb.execSQL("PRAGMA foreign_keys = ON;")
+        }
+
+        // Also parse & insert via Room DAO if any rows were missed
+        val parsedCategories = parseCategoryEntities(orderedStatements)
+        if (parsedCategories.isNotEmpty()) {
+            dao.insertCategories(parsedCategories)
+        }
+
+        val parsedDrugs = parseDrugEntities(orderedStatements)
+        if (parsedDrugs.isNotEmpty()) {
+            dao.insertDrugs(parsedDrugs)
+        }
+
+        db.invalidationTracker.refreshVersionsAsync()
+
+        val afterCount = dao.getDrugCount()
+        Log.d(TAG, "Final drug count after seed: $afterCount (cats=${parsedCategories.size}, drugs=${parsedDrugs.size})")
+        if (afterCount == 0) {
+            error("දත්ත ඇතුළත් කිරීමෙන් පසුවත් drugs වගුවේ දත්ත 0 කි.")
+        }
+    }
+
+    private fun parseCategoryEntities(statements: List<String>): List<CategoryEntity> {
+        val result = mutableListOf<CategoryEntity>()
+        val regex = Regex(
+            """INSERT\s+(?:OR\s+\w+\s+)?INTO\s+categories\s*\([^)]+\)\s*VALUES\s*\(([^;]+)\)\s*$""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        )
+        for (stmt in statements) {
+            val match = regex.find(stmt.trim()) ?: continue
+            val parts = splitSqlValues(match.groupValues[1])
+            if (parts.size >= 3) {
+                val id = parts[0].trim().toIntOrNull() ?: 0
+                val nameSi = unquoteSql(parts[1].trim())
+                val sortOrder = parts[2].trim().toIntOrNull() ?: id
+                if (nameSi.isNotEmpty()) {
+                    result.add(CategoryEntity(id = id, nameSi = nameSi, sortOrder = sortOrder))
+                }
+            }
+        }
+        return result
+    }
+
+    private fun parseDrugEntities(statements: List<String>): List<DrugEntity> {
+        val result = mutableListOf<DrugEntity>()
+        val regex = Regex(
+            """INSERT\s+(?:OR\s+\w+\s+)?INTO\s+drugs\s*\([^)]+\)\s*VALUES\s*\(([^;]+)\)\s*$""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        )
+        for (stmt in statements) {
+            val match = regex.find(stmt.trim()) ?: continue
+            val parts = splitSqlValues(match.groupValues[1])
+            if (parts.size >= 5) {
+                val id = parts[0].trim().toIntOrNull() ?: 0
+                val categoryId = parts[1].trim().toIntOrNull() ?: 1
+                val nameSi = unquoteSql(parts[2].trim())
+                val packSize = unquoteSql(parts[3].trim())
+                val unitPrice = parts[4].trim().toDoubleOrNull() ?: 0.0
+                val isActive = if (parts.size >= 6) (parts[5].trim().toIntOrNull() ?: 1) else 1
+                val effDate = if (parts.size >= 7) unquoteSql(parts[6].trim()).ifEmpty { "2026-01-01" } else "2026-01-01"
+                if (nameSi.isNotEmpty()) {
+                    result.add(
+                        DrugEntity(
+                            id = id,
+                            categoryId = categoryId,
+                            nameSi = nameSi,
+                            packSize = packSize,
+                            unitPrice = unitPrice,
+                            isActive = isActive,
+                            priceEffectiveDate = effDate
+                        )
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    private fun splitSqlValues(raw: String): List<String> {
+        val list = mutableListOf<String>()
+        val sb = StringBuilder()
+        var inQuote = false
+        var i = 0
+        while (i < raw.length) {
+            val c = raw[i]
+            if (c == '\'') {
+                if (inQuote && i + 1 < raw.length && raw[i + 1] == '\'') {
+                    sb.append("''")
+                    i++
+                } else {
+                    inQuote = !inQuote
+                    sb.append(c)
+                }
+            } else if (c == ',' && !inQuote) {
+                list.add(sb.toString().trim())
+                sb.clear()
+            } else {
+                sb.append(c)
+            }
+            i++
+        }
+        if (sb.isNotEmpty()) {
+            list.add(sb.toString().trim())
+        }
+        return list
+    }
+
+    private fun unquoteSql(token: String): String {
+        val t = token.trim()
+        return if (t.length >= 2 && t.startsWith("'") && t.endsWith("'")) {
+            t.substring(1, t.length - 1).replace("''", "'")
+        } else {
+            t
         }
     }
 

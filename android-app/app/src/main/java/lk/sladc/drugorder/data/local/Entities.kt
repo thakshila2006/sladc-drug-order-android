@@ -1,14 +1,16 @@
 package lk.sladc.drugorder.data.local
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.Relation
 
 @Entity(tableName = "categories")
 data class CategoryEntity(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @PrimaryKey val id: Int,
     @ColumnInfo(name = "name_si") val nameSi: String,
     @ColumnInfo(name = "sort_order") val sortOrder: Int = 0
 )
@@ -20,30 +22,36 @@ data class CategoryEntity(
             entity = CategoryEntity::class,
             parentColumns = ["id"],
             childColumns = ["category_id"],
-            onDelete = ForeignKey.RESTRICT
+            onDelete = ForeignKey.RESTRICT,
+            onUpdate = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("category_id"), Index("name_si")]
+    indices = [
+        Index(value = ["category_id"]),
+        Index(value = ["name_si"])
+    ]
 )
 data class DrugEntity(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @PrimaryKey val id: Int,
     @ColumnInfo(name = "category_id") val categoryId: Int,
     @ColumnInfo(name = "name_si") val nameSi: String,
     @ColumnInfo(name = "pack_size") val packSize: String,
     @ColumnInfo(name = "unit_price") val unitPrice: Double,
-    @ColumnInfo(name = "is_active") val isActive: Int = 1,
-    @ColumnInfo(name = "price_effective_date") val priceEffectiveDate: String = "2026-01-01"
+    @ColumnInfo(name = "is_active", defaultValue = "1") val isActive: Boolean = true,
+    @ColumnInfo(name = "price_effective_date", defaultValue = "'2026-01-01'")
+    val priceEffectiveDate: String = "2026-01-01"
 )
 
 @Entity(tableName = "orders")
 data class OrderEntity(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    @ColumnInfo(name = "order_code") val orderCode: String,
-    @ColumnInfo(name = "order_date") val orderDate: String,
-    @ColumnInfo(name = "total_items") val totalItems: Int = 0,
-    @ColumnInfo(name = "total_amount") val totalAmount: Double = 0.0,
-    @ColumnInfo(name = "status") val status: String = "DRAFT",
-    @ColumnInfo(name = "notes") val notes: String = ""
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    @ColumnInfo(name = "order_number") val orderNumber: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(name = "total_items") val totalItems: Int,
+    @ColumnInfo(name = "total_units") val totalUnits: Int,
+    @ColumnInfo(name = "grand_total") val grandTotal: Double,
+    @ColumnInfo(name = "status", defaultValue = "'SAVED'") val status: String = "SAVED",
+    @ColumnInfo(name = "notes", defaultValue = "''") val notes: String = ""
 )
 
 @Entity(
@@ -62,13 +70,32 @@ data class OrderEntity(
             onDelete = ForeignKey.RESTRICT
         )
     ],
-    indices = [Index("order_id"), Index("drug_id")]
+    indices = [
+        Index(value = ["order_id"]),
+        Index(value = ["drug_id"])
+    ]
 )
 data class OrderItemEntity(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    @ColumnInfo(name = "order_id") val orderId: Int,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    @ColumnInfo(name = "order_id") val orderId: Long,
     @ColumnInfo(name = "drug_id") val drugId: Int,
-    @ColumnInfo(name = "quantity") val quantity: Int = 0,
-    @ColumnInfo(name = "unit_price") val unitPrice: Double = 0.0,
-    @ColumnInfo(name = "line_total") val lineTotal: Double = 0.0
+    @ColumnInfo(name = "drug_name_si") val drugNameSi: String,
+    @ColumnInfo(name = "pack_size") val packSize: String,
+    @ColumnInfo(name = "quantity") val quantity: Int,
+    @ColumnInfo(name = "unit_price") val unitPrice: Double,
+    @ColumnInfo(name = "line_total") val lineTotal: Double
+)
+
+data class DrugWithCategory(
+    @Embedded val drug: DrugEntity,
+    @ColumnInfo(name = "category_name_si") val categoryNameSi: String
+)
+
+data class OrderWithItems(
+    @Embedded val order: OrderEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "order_id"
+    )
+    val items: List<OrderItemEntity>
 )

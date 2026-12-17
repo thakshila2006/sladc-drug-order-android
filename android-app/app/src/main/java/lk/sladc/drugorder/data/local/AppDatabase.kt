@@ -16,20 +16,29 @@ import androidx.room.RoomDatabase
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
+
     abstract fun drugOrderDao(): DrugOrderDao
 
     companion object {
+        private const val DATABASE_NAME = "sladc_drug_order_2026.db"
+
         @Volatile
-        private var INSTANCE: AppDatabase? = null
+        private var instance: AppDatabase? = null
 
         fun getInstance(context: Context): AppDatabase {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "sladc_drug_order_2026.db"
-                ).build().also { INSTANCE = it }
+            return instance ?: synchronized(this) {
+                instance ?: buildDatabase(context.applicationContext).also { instance = it }
             }
+        }
+
+        private fun buildDatabase(appContext: Context): AppDatabase {
+            return Room.databaseBuilder(
+                appContext,
+                AppDatabase::class.java,
+                DATABASE_NAME
+            )
+                .fallbackToDestructiveMigration(dropAllTables = true)
+                .build()
         }
     }
 }

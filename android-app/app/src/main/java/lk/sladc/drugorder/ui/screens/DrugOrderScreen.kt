@@ -26,6 +26,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -44,7 +45,10 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DrugOrderScreen(viewModel: DrugOrderViewModel) {
+fun DrugOrderScreen(
+    viewModel: DrugOrderViewModel,
+    onOpenSavedOrders: () -> Unit = {}
+) {
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -65,6 +69,15 @@ fun DrugOrderScreen(viewModel: DrugOrderViewModel) {
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
+                },
+                actions = {
+                    TextButton(onClick = onOpenSavedOrders) {
+                        Text(
+                            text = "ඇණවුම්",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color(0xFF1E4631),
@@ -187,7 +200,7 @@ private fun DrugOrderItemCard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${row.drug.categorySi} • ඇසුරුම: ${row.drug.packSize}",
+                        text = "ඇසුරුම: ${row.drug.packSize}",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.Gray
                     )

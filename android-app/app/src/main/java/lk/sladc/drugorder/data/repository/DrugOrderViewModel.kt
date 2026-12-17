@@ -30,7 +30,9 @@ data class DrugOrderUiState(
     val rows: List<DrugOrderRow> = emptyList(),
     val totalOrderedItems: Int = 0,
     val grandTotal: Double = 0.0,
-    val statusMessage: String? = null
+    val isLoading: Boolean = true,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null
 )
 
 class DrugOrderViewModel(
@@ -47,11 +49,23 @@ class DrugOrderViewModel(
     private var selectedCategoryId: Int? = null
     private var searchQuery: String = ""
     private var quantities: MutableMap<Int, Int> = mutableMapOf()
+    private var isLoading: Boolean = true
     private var statusMessage: String? = null
+    private var errorMessage: String? = null
 
     init {
         viewModelScope.launch {
-            DatabaseSeeder.seedIfEmpty(context, db)
+            try {
+                isLoading = true
+                recomputeState()
+                DatabaseSeeder.seedIfEmpty(context, db)
+                errorMessage = null
+            } catch (e: Exception) {
+                errorMessage = "දත්ත ගබඩාව සකස් කිරීමේ දෝෂයකි: ${e.message ?: "Unknown error"}"
+            } finally {
+                isLoading = false
+                recomputeState()
+            }
         }
         viewModelScope.launch {
             dao.observeCategories().collect { cats ->
@@ -62,6 +76,7 @@ class DrugOrderViewModel(
         viewModelScope.launch {
             dao.observeDrugs(categoryId = null, query = "").collect { drugs ->
                 allDrugs = drugs
+                if (drugs.isNotEmpty()) isLoading = false
                 recomputeState()
             }
         }
@@ -97,7 +112,9 @@ class DrugOrderViewModel(
             rows = rows,
             totalOrderedItems = totalQty,
             grandTotal = totalAmount,
-            statusMessage = statusMessage
+            isLoading = isLoading,
+            statusMessage = statusMessage,
+            errorMessage = errorMessage
         )
     }
 
@@ -109,6 +126,28 @@ class DrugOrderViewModel(
     fun updateSearchQuery(query: String) {
         searchQuery = query
         recomputeState()
+    }
+
+    fun clearFilters() {
+        selectedCategoryId = null
+        searchQuery = ""
+        recomputeState()
+    }
+
+    fun retrySeed() {
+        viewModelScope.launch {
+            try {
+                isLoading = true
+                errorMessage = null
+                recomputeState()
+                DatabaseSeeder.seedIfEmpty(context, db)
+            } catch (e: Exception) {
+                errorMessage = "නැවත උත්සාහ කිරීම අසාර්ථකයි: ${e.message ?: "Unknown error"}"
+            } finally {
+                isLoading = false
+                recomputeState()
+            }
+        }
     }
 
     fun setQuantity(drugId: Int, qty: Int) {

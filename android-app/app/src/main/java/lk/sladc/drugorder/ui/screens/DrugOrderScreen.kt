@@ -1,6 +1,9 @@
 package lk.sladc.drugorder.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,12 +16,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -42,10 +49,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import lk.sladc.drugorder.data.repository.DrugOrderRow
 import lk.sladc.drugorder.data.repository.DrugOrderViewModel
 import java.util.Locale
+
+private val BrandGreen = Color(0xFF1E4631)
+private val BrandGreenLight = Color(0xFFEAF4EE)
+private val SurfaceBg = Color(0xFFF6F8F7)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,14 +77,22 @@ fun DrugOrderScreen(
     }
 
     Scaffold(
+        containerColor = SurfaceBg,
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = "ඖෂධ ඇණවුම් පත්‍රය (2026)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column {
+                        Text(
+                            text = "SLADC ඖෂධ ඇණවුම්",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "2026 මිල ලැයිස්තුව • ඖෂධ ${state.rows.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                    }
                 },
                 actions = {
                     TextButton(onClick = onOpenSavedOrders) {
@@ -84,7 +104,7 @@ fun DrugOrderScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF1E4631),
+                    containerColor = BrandGreen,
                     titleContentColor = Color.White
                 )
             )
@@ -92,9 +112,9 @@ fun DrugOrderScreen(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             Surface(
-                tonalElevation = 6.dp,
-                shadowElevation = 8.dp,
-                color = Color(0xFFEAF4EE),
+                tonalElevation = 8.dp,
+                shadowElevation = 10.dp,
+                color = Color.White,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -107,18 +127,20 @@ fun DrugOrderScreen(
                     Column {
                         Text(
                             text = "ඉල්ලුම් කළ ඒකක: ${state.totalOrderedItems}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF1E4631)
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray
                         )
                         Text(
-                            text = "මුළු වටිනාකම: රු. ${String.format(Locale.US, "%,.2f", state.grandTotal)}",
+                            text = "රු. ${String.format(Locale.US, "%,.2f", state.grandTotal)}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1E4631)
+                            color = BrandGreen
                         )
                     }
                     Button(
-                        onClick = { viewModel.saveOrder() }
+                        onClick = { viewModel.saveOrder() },
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandGreen),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Text("ඇණවුම සුරකින්න")
                     }
@@ -136,9 +158,17 @@ fun DrugOrderScreen(
                 onValueChange = { viewModel.updateSearchQuery(it) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 singleLine = true,
-                label = { Text("ඖෂධයේ නම සොයන්න") }
+                shape = RoundedCornerShape(14.dp),
+                placeholder = { Text("ඖෂධයේ නම සොයන්න...") },
+                trailingIcon = {
+                    if (state.searchQuery.isNotEmpty()) {
+                        TextButton(onClick = { viewModel.updateSearchQuery("") }) {
+                            Text("✕", color = Color.Gray)
+                        }
+                    }
+                }
             )
 
             LazyRow(
@@ -149,32 +179,142 @@ fun DrugOrderScreen(
                     FilterChip(
                         selected = state.selectedCategoryId == null,
                         onClick = { viewModel.selectCategory(null) },
-                        label = { Text("සියල්ල") }
+                        label = { Text("සියල්ල") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BrandGreen,
+                            selectedLabelColor = Color.White
+                        )
                     )
                 }
                 items(state.categories, key = { it.id }) { category ->
                     FilterChip(
                         selected = state.selectedCategoryId == category.id,
                         onClick = { viewModel.selectCategory(category.id) },
-                        label = { Text(category.nameSi) }
+                        label = { Text(category.nameSi) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BrandGreen,
+                            selectedLabelColor = Color.White
+                        )
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(state.rows, key = { it.drug.id }) { row ->
-                    DrugOrderItemCard(
-                        row = row,
-                        onQuantityChange = { qty -> viewModel.setQuantity(row.drug.id, qty) },
-                        onIncrement = { viewModel.incrementQuantity(row.drug.id) },
-                        onDecrement = { viewModel.decrementQuantity(row.drug.id) }
-                    )
+            when {
+                state.isLoading -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = BrandGreen)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "ඖෂධ ලැයිස්තුව පූරණය වෙමින් පවතී...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.Gray
+                            )
+                        }
+                    }
+                }
+
+                state.errorMessage != null -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3F2)),
+                            border = BorderStroke(1.dp, Color(0xFFD93025)),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = state.errorMessage ?: "",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFFB3261E),
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(
+                                    onClick = { viewModel.retrySeed() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreen)
+                                ) {
+                                    Text("නැවත උත්සාහ කරන්න")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                state.rows.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "ඖෂධ කිසිවක් හමු නොවීය",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = BrandGreen
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = if (state.searchQuery.isNotBlank() || state.selectedCategoryId != null) {
+                                    "වෙනත් වචනයකින් හෝ 'සියල්ල' තෝරා උත්සාහ කරන්න."
+                                } else {
+                                    "දත්ත ගබඩාව හිස්ය. නැවත load කර බලන්න."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (state.searchQuery.isNotBlank() || state.selectedCategoryId != null) {
+                                        viewModel.clearFilters()
+                                    } else {
+                                        viewModel.retrySeed()
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    if (state.searchQuery.isNotBlank() || state.selectedCategoryId != null) {
+                                        "පෙරහන් ඉවත් කරන්න"
+                                    } else {
+                                        "නැවත පූරණය කරන්න"
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(state.rows, key = { it.drug.id }) { row ->
+                            DrugOrderItemCard(
+                                row = row,
+                                onQuantityChange = { qty -> viewModel.setQuantity(row.drug.id, qty) },
+                                onIncrement = { viewModel.incrementQuantity(row.drug.id) },
+                                onDecrement = { viewModel.decrementQuantity(row.drug.id) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -188,16 +328,21 @@ private fun DrugOrderItemCard(
     onIncrement: () -> Unit,
     onDecrement: () -> Unit
 ) {
+    val isOrdered = row.quantity > 0
     var qtyText by remember(row.drug.id, row.quantity) {
         mutableStateOf(if (row.quantity == 0) "" else row.quantity.toString())
     }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isOrdered) BrandGreenLight else Color.White
+        ),
+        border = if (isOrdered) BorderStroke(1.2.dp, BrandGreen) else null,
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isOrdered) 3.dp else 1.5.dp),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -207,8 +352,10 @@ private fun DrugOrderItemCard(
                     Text(
                         text = row.drug.nameSi,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1A1C1B)
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "ඇසුරුම: ${row.drug.packSize}",
                         style = MaterialTheme.typography.bodySmall,
@@ -216,11 +363,21 @@ private fun DrugOrderItemCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "ඒකක මිල:\nරු. ${String.format(Locale.US, "%,.2f", row.drug.unitPrice)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium
-                )
+                Box(
+                    modifier = Modifier
+                        .background(
+                            color = BrandGreen.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "රු. ${String.format(Locale.US, "%,.2f", row.drug.unitPrice)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = BrandGreen
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -233,9 +390,10 @@ private fun DrugOrderItemCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(
                         onClick = onDecrement,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                     ) {
-                        Text("-")
+                        Text("-", fontWeight = FontWeight.Bold)
                     }
                     OutlinedTextField(
                         value = qtyText,
@@ -245,26 +403,35 @@ private fun DrugOrderItemCard(
                             onQuantityChange(digitsOnly.toIntOrNull() ?: 0)
                         },
                         modifier = Modifier
-                            .width(86.dp)
+                            .width(84.dp)
                             .padding(horizontal = 6.dp),
                         singleLine = true,
-                        label = { Text("ප්‍රමාණය") },
+                        shape = RoundedCornerShape(10.dp),
+                        placeholder = { Text("0") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                     OutlinedButton(
                         onClick = onIncrement,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                     ) {
-                        Text("+")
+                        Text("+", fontWeight = FontWeight.Bold)
                     }
                 }
 
-                Text(
-                    text = "මුළු වටිනාකම:\nරු. ${String.format(Locale.US, "%,.2f", row.lineTotal)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1E4631)
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "වටිනාකම",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.Gray
+                    )
+                    Text(
+                        text = "රු. ${String.format(Locale.US, "%,.2f", row.lineTotal)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = BrandGreen
+                    )
+                }
             }
         }
     }

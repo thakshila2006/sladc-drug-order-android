@@ -181,6 +181,29 @@ fun DrugOrderScreen(
                 }
             )
 
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "කාණ්ඩ: ${state.categories.size} • ප්‍රතිඵල: ${state.rows.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF4A5550),
+                    fontWeight = FontWeight.Medium
+                )
+                if (state.selectedCategoryId != null || state.searchQuery.isNotBlank()) {
+                    TextButton(
+                        onClick = { viewModel.clearFilters() },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) {
+                        Text("Reset", color = BrandGreen, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)

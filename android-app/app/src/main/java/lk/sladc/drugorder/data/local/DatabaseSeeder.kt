@@ -19,7 +19,7 @@ object DatabaseSeeder {
         if (existingCount > 0) return@withContext
 
         val sqlStatements = loadInsertStatements(context, "sladc_seed_2026.sql")
-        Log.d(TAG, "Parsed INSERT statements count: ${sqlStatements.size}")
+        Log.d(TAG, "Parsed SQL statements count: ${sqlStatements.size}")
         if (sqlStatements.isEmpty()) {
             error("sladc_seed_2026.sql තුළ INSERT statements හමු නොවීය.")
         }
@@ -34,7 +34,11 @@ object DatabaseSeeder {
                 executed++
             }
             sqliteDb.setTransactionSuccessful()
-            Log.d(TAG, "Successfully seeded $executed statements. Final drug count: ${dao.getDrugCount()}")
+            val afterCount = dao.getDrugCount()
+            Log.d(TAG, "Executed $executed statements. Drug count after seed: $afterCount")
+            if (afterCount == 0) {
+                error("SQL statements ($executed) ක්‍රියාත්මක වුවද drugs වගුවේ දත්ත 0 කි.")
+            }
         } finally {
             sqliteDb.endTransaction()
             sqliteDb.execSQL("PRAGMA foreign_keys = ON;")
@@ -44,31 +48,30 @@ object DatabaseSeeder {
     private fun loadInsertStatements(context: Context, assetFileName: String): List<String> {
         val statements = mutableListOf<String>()
         val current = StringBuilder()
+        var inInsert = false
 
         context.assets.open(assetFileName).use { input ->
             BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
                 reader.forEachLine { rawLine ->
-                    val line = rawLine.trim()
-                    if (
-                        line.isEmpty() ||
-                        line.startsWith("--") ||
-                        line.startsWith("PRAGMA", ignoreCase = true) ||
-                        line.equals("BEGIN TRANSACTION;", ignoreCase = true) ||
-                        line.equals("COMMIT;", ignoreCase = true) ||
-                        line.startsWith("DROP TABLE", ignoreCase = true) ||
-                        line.startsWith("CREATE TABLE", ignoreCase = true) ||
-                        line.startsWith("CREATE INDEX", ignoreCase = true)
-                    ) {
+                    val trimmed = rawLine.trim()
+                    if (trimmed.isEmpty() || trimmed.startsWith("--")) {
                         return@forEachLine
                     }
 
-                    current.append(line).append(' ')
-                    if (line.endsWith(";")) {
-                        val sql = current.toString().trim().removeSuffix(";").trim()
-                        if (sql.startsWith("INSERT INTO", ignoreCase = true)) {
-                            statements.add(sql)
+                    if (!inInsert && trimmed.startsWith("INSERT", ignoreCase = true)) {
+                        inInsert = true
+                    }
+
+                    if (inInsert) {
+                        current.append(trimmed).append(' ')
+                        if (trimmed.endsWith(";")) {
+                            val sql = current.toString().trim().removeSuffix(";").trim()
+                            if (sql.isNotEmpty()) {
+                                statements.add(sql)
+                            }
+                            current.clear()
+                            inInsert = false
                         }
-                        current.clear()
                     }
                 }
             }

@@ -35,7 +35,7 @@ data class DrugOrderUiState(
     val statusMessage: String? = null
 )
 
-private data class FilterAndOrderInputs(
+private data class OrderInputSnapshot(
     val selectedCategoryId: Int?,
     val searchQuery: String,
     val quantities: Map<Int, Int>,
@@ -48,10 +48,10 @@ class DrugOrderViewModel(
 ) : ViewModel() {
 
     private val dao = db.drugOrderDao()
-    private val selectedCategoryFlow = MutableStateFlow<Int?>(null)
-    private val searchQueryFlow = MutableStateFlow("")
-    private val quantitiesFlow = MutableStateFlow>(emptyMap())
-    private val statusMessageFlow = MutableStateFlow<String?>(null)
+    private val selectedCategoryFlow: MutableStateFlow<Int?> = MutableStateFlow(null)
+    private val searchQueryFlow: MutableStateFlow<String> = MutableStateFlow("")
+    private val quantitiesFlow: MutableStateFlow> = MutableStateFlow(emptyMap())
+    private val statusMessageFlow: MutableStateFlow<String?> = MutableStateFlow(null)
 
     init {
         viewModelScope.launch {
@@ -59,13 +59,13 @@ class DrugOrderViewModel(
         }
     }
 
-    private val inputsFlow = combine(
+    private val inputSnapshotFlow = combine(
         selectedCategoryFlow,
         searchQueryFlow,
         quantitiesFlow,
         statusMessageFlow
-    ) { catId: Int?, query: String, qtyMap: Map<Int, Int>, msg: String? ->
-        FilterAndOrderInputs(
+    ) { catId, query, qtyMap, msg ->
+        OrderInputSnapshot(
             selectedCategoryId = catId,
             searchQuery = query,
             quantities = qtyMap,
@@ -76,17 +76,17 @@ class DrugOrderViewModel(
     val uiState: StateFlow<DrugOrderUiState> = combine(
         dao.observeCategories(),
         dao.observeDrugs(categoryId = null, query = ""),
-        inputsFlow
-    ) { categories: List<CategoryEntity>, allDrugs: List<DrugEntity>, inputs: FilterAndOrderInputs ->
-        val trimmedQuery = inputs.searchQuery.trim()
+        inputSnapshotFlow
+    ) { categories, allDrugs, snapshot ->
+        val trimmedQuery = snapshot.searchQuery.trim()
         val filteredDrugs = allDrugs.filter { drug ->
-            val matchesCategory = inputs.selectedCategoryId == null || drug.categoryId == inputs.selectedCategoryId
+            val matchesCategory = snapshot.selectedCategoryId == null || drug.categoryId == snapshot.selectedCategoryId
             val matchesQuery = trimmedQuery.isEmpty() || drug.nameSi.contains(trimmedQuery, ignoreCase = true)
             matchesCategory && matchesQuery
         }
 
         val rows = filteredDrugs.map { drug ->
-            val qty = inputs.quantities[drug.id] ?: 0
+            val qty = snapshot.quantities[drug.id] ?: 0
             DrugOrderRow(
                 drug = drug,
                 quantity = qty,
@@ -94,20 +94,20 @@ class DrugOrderViewModel(
             )
         }
 
-        val allOrderedQty = inputs.quantities.values.sum()
+        val allOrderedQty = snapshot.quantities.values.sum()
         val totalCost = allDrugs.sumOf { drug ->
-            val qty = inputs.quantities[drug.id] ?: 0
+            val qty = snapshot.quantities[drug.id] ?: 0
             drug.unitPrice * qty
         }
 
         DrugOrderUiState(
             categories = categories,
-            selectedCategoryId = inputs.selectedCategoryId,
-            searchQuery = inputs.searchQuery,
+            selectedCategoryId = snapshot.selectedCategoryId,
+            searchQuery = snapshot.searchQuery,
             rows = rows,
             totalOrderedItems = allOrderedQty,
             grandTotal = totalCost,
-            statusMessage = inputs.statusMessage
+            statusMessage = snapshot.statusMessage
         )
     }.stateIn(
         scope = viewModelScope,

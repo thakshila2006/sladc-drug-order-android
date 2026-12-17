@@ -8,6 +8,16 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+data class OrderDetailRow(
+    val id: Int,
+    val drugId: Int,
+    val nameSi: String,
+    val packSize: String,
+    val quantity: Int,
+    val unitPrice: Double,
+    val lineTotal: Double
+)
+
 @Dao
 interface DrugOrderDao {
 
@@ -40,6 +50,23 @@ interface DrugOrderDao {
 
     @Query("SELECT * FROM order_items WHERE order_id = :orderId")
     fun observeOrderItems(orderId: Int): Flow<List<OrderItemEntity>>
+
+    @Query(
+        """
+        SELECT oi.id AS id,
+               oi.drug_id AS drugId,
+               d.name_si AS nameSi,
+               d.pack_size AS packSize,
+               oi.quantity AS quantity,
+               oi.unit_price AS unitPrice,
+               oi.line_total AS lineTotal
+        FROM order_items oi
+        INNER JOIN drugs d ON oi.drug_id = d.id
+        WHERE oi.order_id = :orderId
+        ORDER BY oi.id ASC
+        """
+    )
+    fun observeOrderDetailRows(orderId: Int): Flow<List<OrderDetailRow>>
 
     @Transaction
     suspend fun saveOrderWithItems(order: OrderEntity, items: List<OrderItemEntity>): Long {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -33,11 +34,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import lk.sladc.drugorder.data.repository.DrugOrderRow
 import lk.sladc.drugorder.data.repository.DrugOrderViewModel
@@ -167,6 +171,7 @@ fun DrugOrderScreen(
                 items(state.rows, key = { it.drug.id }) { row ->
                     DrugOrderItemCard(
                         row = row,
+                        onQuantityChange = { qty -> viewModel.setQuantity(row.drug.id, qty) },
                         onIncrement = { viewModel.incrementQuantity(row.drug.id) },
                         onDecrement = { viewModel.decrementQuantity(row.drug.id) }
                     )
@@ -179,9 +184,14 @@ fun DrugOrderScreen(
 @Composable
 private fun DrugOrderItemCard(
     row: DrugOrderRow,
+    onQuantityChange: (Int) -> Unit,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit
 ) {
+    var qtyText by remember(row.drug.id, row.quantity) {
+        mutableStateOf(if (row.quantity == 0) "" else row.quantity.toString())
+    }
+
     Card(
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -223,19 +233,27 @@ private fun DrugOrderItemCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(
                         onClick = onDecrement,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text("-")
                     }
-                    Text(
-                        text = "ඉල්ලුම් ප්‍රමාණය: ${row.quantity}",
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold
+                    OutlinedTextField(
+                        value = qtyText,
+                        onValueChange = { raw ->
+                            val digitsOnly = raw.filter { it.isDigit() }
+                            qtyText = digitsOnly
+                            onQuantityChange(digitsOnly.toIntOrNull() ?: 0)
+                        },
+                        modifier = Modifier
+                            .width(86.dp)
+                            .padding(horizontal = 6.dp),
+                        singleLine = true,
+                        label = { Text("ප්‍රමාණය") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                     OutlinedButton(
                         onClick = onIncrement,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text("+")
                     }

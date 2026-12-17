@@ -1,5 +1,6 @@
 package lk.sladc.drugorder.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,6 +37,7 @@ import java.util.Locale
 @Composable
 fun SavedOrdersScreen(
     ordersFlow: Flow<List<OrderEntity>>,
+    onSelectOrder: (OrderEntity) -> Unit = {},
     onBack: () -> Unit
 ) {
     val orders by ordersFlow.collectAsState(initial = emptyList())
@@ -93,7 +95,9 @@ fun SavedOrdersScreen(
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Color.White),
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelectOrder(order) }
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(

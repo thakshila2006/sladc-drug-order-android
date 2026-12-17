@@ -18,13 +18,13 @@ object DatabaseSeeder {
         Log.d(TAG, "Existing drug count before seed: $existingCount")
         if (existingCount > 0) return@withContext
 
-        val sqlStatements = loadInsertStatements(context, "sladc_seed_2026.sql")
+        val assetName = "sladc_seed_2026.sql"
+        val sqlStatements = loadInsertStatements(context, assetName)
         Log.d(TAG, "Parsed SQL statements count: ${sqlStatements.size}")
         if (sqlStatements.isEmpty()) {
-            error("sladc_seed_2026.sql තුළ INSERT statements හමු නොවීය.")
+            error("$assetName තුළ INSERT statements හමු නොවීය.")
         }
 
-        // Insert categories first, then drugs so foreign keys and ordering are clean
         val orderedStatements = sqlStatements.sortedBy { stmt ->
             when {
                 stmt.contains("INTO categories", ignoreCase = true) -> 0
@@ -61,18 +61,36 @@ object DatabaseSeeder {
     private fun loadInsertStatements(context: Context, assetFileName: String): List<String> {
         val statements = mutableListOf<String>()
         val current = StringBuilder()
+        var inSingleQuote = false
+        var escapeNext = false
 
         context.assets.open(assetFileName).use { input ->
             BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
                 reader.forEachLine { rawLine ->
-                    val cleaned = rawLine.replace("\uFEFF", "").trim()
-                    if (cleaned.isEmpty() || cleaned.startsWith("--")) {
+                    val line = rawLine.replace("\uFEFF", "")
+                    val trimmed = line.trim()
+                    if (!inSingleQuote && (trimmed.isEmpty() || trimmed.startsWith("--"))) {
                         return@forEachLine
                     }
 
-                    // Support single-line and multi-line INSERT statements separated by ';'
-                    for (ch in cleaned) {
-                        if (ch == ';') {
+                    var i = 0
+                    while (i < line.length) {
+                        val ch = line[i]
+                        if (escapeNext) {
+                            current.append(ch)
+                            escapeNext = false
+                        } else if (ch == '\\' && inSingleQuote) {
+                            current.append(ch)
+                            escapeNext = true
+                        } else if (ch == '\'') {
+                            if (inSingleQuote && i + 1 < line.length && line[i + 1] == '\'') {
+                                current.append("''")
+                                i++
+                            } else {
+                                inSingleQuote = !inSingleQuote
+                                current.append(ch)
+                            }
+                        } else if (ch == ';' && !inSingleQuote) {
                             val sql = current.toString().trim()
                             if (sql.startsWith("INSERT", ignoreCase = true)) {
                                 statements.add(sql)
@@ -81,9 +99,10 @@ object DatabaseSeeder {
                         } else {
                             current.append(ch)
                         }
+                        i++
                     }
                     if (current.isNotEmpty()) {
-                        current.append(' ')
+                        current.append('\n')
                     }
                 }
             }

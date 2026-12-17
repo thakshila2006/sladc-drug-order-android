@@ -29,7 +29,11 @@ object DatabaseSeeder {
         sqliteDb.beginTransaction()
         try {
             var executed = 0
-            for (stmt in sqlStatements) {
+            for (rawStmt in sqlStatements) {
+                val stmt = rawStmt.replaceFirst(
+                    Regex("^INSERT\\s+INTO\\s+", RegexOption.IGNORE_CASE),
+                    "INSERT OR REPLACE INTO "
+                )
                 sqliteDb.execSQL(stmt)
                 executed++
             }
